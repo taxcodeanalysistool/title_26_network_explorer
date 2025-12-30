@@ -1,3 +1,5 @@
+// src/components/RightSidebar.tsx
+
 import { useState, useEffect } from 'react';
 import { searchActors, fetchNodeDetails } from '../api';
 import type { Relationship, Actor, GraphNode } from '../types';
@@ -30,7 +32,34 @@ export default function RightSidebar({
   const [nodeDetails, setNodeDetails] = useState<Record<string, GraphNode | null>>({});
   const [displayLabels, setDisplayLabels] = useState<Record<string, string>>({});
   const [selectedActorDisplayLabel, setSelectedActorDisplayLabel] = useState<string | null>(null);
-  const [selectedActorDetails, setSelectedActorDetails] = useState<GraphNode | null>(null); // ✅ NEW
+  const [selectedActorDetails, setSelectedActorDetails] = useState<GraphNode | null>(null);
+
+  // ✅ Helper function to get node type color
+  const getNodeTypeColor = (type?: string): string => {
+    const colors: Record<string, string> = {
+      'index': '#9B96C9',      // purple/ink
+      'section': '#9B96C9',    // purple/ink
+      'entity': '#F0A734',     // orange
+      'concept': '#F0A734',    // orange
+    };
+    return colors[type || ''] || '#AFBBE8'; // steel fallback
+  };
+
+  // ✅ Helper function to get node type from relationship
+  const getNodeTypeFromRel = (nodeName: string, nodeId?: string): string | undefined => {
+    if (nodeId && nodeDetails[nodeId]) {
+      return nodeDetails[nodeId]?.node_type;
+    }
+
+    if (nodeId) {
+      const parts = nodeId.split(':');
+      if (parts.length > 0) {
+        return parts[0];
+      }
+    }
+
+    return undefined;
+  };
 
   // Fetch display label for a node
   const fetchDisplayLabel = async (nodeId: string) => {
@@ -48,7 +77,7 @@ export default function RightSidebar({
 
   if (!selectedActor) return null;
 
-  // ✅ Fetch details for selected actor (for button display)
+  // Fetch details for selected actor
   useEffect(() => {
     const fetchSelectedActorLabel = async () => {
       if (!selectedActor) {
@@ -59,7 +88,6 @@ export default function RightSidebar({
       
       try {
         const details = await fetchNodeDetails(selectedActor);
-
         
         setSelectedActorDetails(details);
         
@@ -177,32 +205,44 @@ export default function RightSidebar({
             <div className="flex-1">
               <div className="flex items-baseline gap-2">
                 <h2 className="text-lg font-semibold text-blue-400">Node relationships</h2>
-                <span className="text-xs text-gray-500">
-                  ({yearRange[0]} - {yearRange[1]})
-                </span>
               </div>
-              <p className="text-sm text-gray-400">{selectedActorDisplayLabel || selectedActor}</p>
+              
+              {/* ✅ UPDATED: Selected node info in white */}
+              <div className="mt-2">
+                <p className="text-sm text-white font-medium">
+                  {selectedActorDisplayLabel || selectedActor}
+                </p>
+                {selectedActorDetails && (
+                  <p className="text-xs text-gray-400">
+                    {selectedActorDetails.node_type === 'index' ? 'USC Section' : 
+                     selectedActorDetails.node_type === 'entity' ? 'Entity' :
+                     selectedActorDetails.node_type === 'concept' ? 'Concept' :
+                     selectedActorDetails.node_type}
+                  </p>
+                )}
+              </div>
+              
               <p className="text-xs text-gray-500 mt-1">
                 Showing {sortedRelationships.length} of {totalRelationships} relationships
               </p>
               
-              {/* ✅ NEW: View buttons for selected node */}
-              <div className="mt-3 flex gap-2">
+              {/* ✅ UPDATED: View buttons and definition - full width, white text */}
+              <div className="mt-3 space-y-2">
                 {selectedActorDetails && (selectedActorDetails.node_type === 'section' || selectedActorDetails.node_type === 'index') && (
                   <button
                     onClick={() => setDocumentToView(selectedActorDetails.id)}
-                    className="text-xs px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-white font-medium transition-colors"
+                    className="text-xs px-3 py-1.5 bg-blue-600 hover:bg-blue-700 rounded text-white font-medium transition-colors w-full"
                   >
-                    View full section text
+                    View full text
                   </button>
                 )}
                 
-               {selectedActorDetails && selectedActorDetails.node_type === 'concept' && selectedActorDetails.properties?.definition && (
-  <div className="mt-2 p-2 bg-blue-900/20 border border-blue-700/30 rounded">
-    <div className="text-xs text-blue-400 font-semibold mb-1">Definition:</div>
-    <div className="text-xs text-gray-300">{selectedActorDetails.properties.definition}</div>
-  </div>
-)}
+                {selectedActorDetails && selectedActorDetails.node_type === 'concept' && selectedActorDetails.properties?.definition && (
+                  <div className="p-2 bg-blue-900/20 border border-blue-700/30 rounded">
+                    <div className="text-xs text-blue-400 font-semibold mb-1">Definition:</div>
+                    <div className="text-xs text-gray-300">{selectedActorDetails.properties.definition}</div>
+                  </div>
+                )}
               </div>
             </div>
             <button
@@ -234,7 +274,7 @@ export default function RightSidebar({
             ) : (
               <>
                 <label className="block text-xs text-gray-400 mb-1">
-                  Filter relationships by another node:
+                  Filter by another node:
                 </label>
                 <input
                   type="text"
@@ -296,71 +336,79 @@ export default function RightSidebar({
               return (
                 <div key={rel.id}>
                   {/* Relationship header */}
-                  <div
-                    onClick={() => toggleExpand(rel)}
-                    className={`p-4 cursor-pointer hover:bg-gray-700/30 transition-colors ${
-                      isExpanded ? 'bg-gray-700/20' : ''
-                    }`}
-                  >
-                    <div className="text-sm flex items-center justify-between">
-                      <div>
-                        <span className={`font-medium ${rel.actor === selectedActor ? 'text-[#12B76A]' : 'text-[#F04438]'}`}>
-                          {displayLabels[rel.actor_id || rel.actor] || rel.actor}
-                        </span>
-                        <span className="text-gray-300 mx-1">{rel.action}</span>
-                        <span className={`font-medium ${rel.target === selectedActor ? 'text-[#12B76A]' : 'text-[#F04438]'}`}>
-                          {displayLabels[rel.target_id || rel.target] || rel.target}
-                        </span>
-                      </div>
-                      <span className="text-gray-500 text-xs ml-2">
-                        {isExpanded ? '▼' : '▶'}
-                      </span>
-                    </div>
-                  </div>
+<div
+  onClick={() => toggleExpand(rel)}
+  className={`p-4 cursor-pointer hover:bg-gray-700/30 transition-colors ${
+    isExpanded ? 'bg-gray-700/20' : ''
+  }`}
+>
+  <div className="text-sm flex items-center justify-between">
+    <div className="flex-1">
+      {/* ✅ UPDATED: Use actor_type and target_type directly from relationship */}
+      <div className="flex items-center gap-1 flex-wrap">
+        <span 
+          className="font-medium"
+          style={{ color: getNodeTypeColor(rel.actor_type || getNodeTypeFromRel(rel.actor, rel.actor_id)) }}
+        >
+          {displayLabels[rel.actor_id || rel.actor] || rel.actor}
+        </span>
+        <span className="text-gray-400 text-xs">
+          {rel.action}
+        </span>
+        <span 
+          className="font-medium"
+          style={{ color: getNodeTypeColor(rel.target_type || getNodeTypeFromRel(rel.target, rel.target_id)) }}
+        >
+          {displayLabels[rel.target_id || rel.target] || rel.target}
+        </span>
+      </div>
+      <div className="text-xs text-gray-500 mt-1">
+        {rel.edge_type?.replace(/_/g, ' ')}
+      </div>
+    </div>
+    <span className="text-gray-500 text-xs ml-2 flex-shrink-0">
+      {isExpanded ? '▼' : '▶'}
+    </span>
+  </div>
+</div>
+
 
                   {/* Expanded node metadata */}
                   {isExpanded && (
                     <div className="px-4 pb-4 bg-gray-700/10">
-
-                      {/* ✅ REMOVED: rel.definition display (was causing duplication) */}
-
                       {neighborDetails === undefined && (
                         <div className="text-xs text-gray-500">
                           Loading node details...
                         </div>
                       )}
 
-                      {/* ✅ Handle 'index' and 'section' node types */}
+                      {/* Handle 'index' and 'section' node types */}
                       {neighborDetails && (neighborDetails.node_type === 'section' || neighborDetails.node_type === 'index') && (
-                        <>
-                          <div className="text-xs text-gray-400 mb-1">
-                            {neighborDetails.node_type === 'index' ? 'Index' : 'Section'} details
+                        <div className="space-y-2">
+                          <div className="text-xs text-gray-400 mb-1">USC Section</div>
+                          
+                          {/* ✅ UPDATED: Node name in white */}
+                          <div className="font-semibold text-sm text-white">
+                            {neighborDetails.display_label || neighborDetails.name}
                           </div>
                           
-                          {neighborDetails.node_type === 'index' && neighborDetails.display_label ? (
-                            <div className="font-semibold text-sm text-blue-300 mb-2">
-                              {neighborDetails.display_label}
-                            </div>
-                          ) : neighborDetails.display_label && (
-                            <div className="font-semibold text-sm text-blue-300 mb-2">
-                              {neighborDetails.display_label}
-                            </div>
-                          )}
-                          
+                          {/* ✅ UPDATED: Details in white */}
                           {(neighborDetails.properties?.full_name || neighborDetails.full_name) && (
-                            <div className="font-semibold text-sm text-gray-200 mb-1">
+                            <div className="text-xs text-white">
                               {neighborDetails.properties?.full_name || neighborDetails.full_name}
                             </div>
                           )}
                           
-                          <div className="text-sm text-gray-200 mb-1">
-                            {neighborDetails.section_num && (
-                              <span className="font-semibold">
-                                § {neighborDetails.section_num}{' '}
-                              </span>
-                            )}
-                            {neighborDetails.section_heading}
-                          </div>
+                          {neighborDetails.section_heading && (
+                            <div className="text-xs text-white">
+                              {neighborDetails.section_num && (
+                                <span className="font-semibold">
+                                  § {neighborDetails.section_num}{' '}
+                                </span>
+                              )}
+                              {neighborDetails.section_heading}
+                            </div>
+                          )}
                           
                           <div className="text-xs text-gray-400">
                             {(neighborDetails.title || neighborDetails.part || neighborDetails.chapter || neighborDetails.subchapter || neighborDetails.section) && (
@@ -395,53 +443,62 @@ export default function RightSidebar({
                             )}
                           </div>
                           
+                          {/* ✅ UPDATED: Full-width button */}
                           <button
                             onClick={() => setDocumentToView(neighborDetails.id)}
-                            className="mt-3 text-xs px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-white font-medium transition-colors"
+                            className="text-xs px-3 py-1.5 bg-blue-600 hover:bg-blue-700 rounded text-white font-medium transition-colors w-full"
                           >
-                            View full section text
+                            View full text
                           </button>
-                        </>
+                        </div>
                       )}
 
-                      {/* ✅ Handle entity nodes */}
+                      {/* Handle entity nodes */}
                       {neighborDetails && neighborDetails.node_type === 'entity' && (
-                        <div className="text-xs text-gray-400">
-                          <div className="mb-1">
-                            <span className="font-semibold">Entity:</span> {neighborDetails.name}
+                        <div className="space-y-2">
+                          <div className="text-xs text-gray-400 mb-1">Entity details</div>
+                          
+                          {/* ✅ UPDATED: Node name in white */}
+                          <div className="font-semibold text-sm text-white">
+                            {neighborDetails.name}
                           </div>
                           
                           {neighborDetails.properties?.definition && (
-                            <div className="mb-2 p-2 bg-blue-900/20 border border-blue-700/30 rounded">
+                            <div className="p-2 bg-blue-900/20 border border-blue-700/30 rounded">
                               <div className="text-xs text-blue-400 font-semibold mb-1">Definition:</div>
                               <div className="text-xs text-gray-300">{neighborDetails.properties.definition}</div>
                             </div>
                           )}
                           
-                          {neighborDetails.department && (
-                            <div className="mb-1">
-                              <span className="font-semibold">Department:</span>{' '}
-                              {neighborDetails.department}
-                            </div>
-                          )}
-                          {neighborDetails.total_mentions != null && (
-                            <div className="mb-1">
-                              <span className="font-semibold">Total mentions:</span>{' '}
-                              {neighborDetails.total_mentions}
-                            </div>
-                          )}
+                          <div className="text-xs text-gray-400">
+                            {neighborDetails.department && (
+                              <div className="mb-1">
+                                <span className="font-semibold">Department:</span>{' '}
+                                {neighborDetails.department}
+                              </div>
+                            )}
+                            {neighborDetails.total_mentions != null && (
+                              <div className="mb-1">
+                                <span className="font-semibold">Total mentions:</span>{' '}
+                                {neighborDetails.total_mentions}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       )}
 
-                      {/* ✅ Handle concept nodes */}
+                      {/* Handle concept nodes */}
                       {neighborDetails && neighborDetails.node_type === 'concept' && (
-                        <div className="text-xs text-gray-400">
-                          <div className="mb-1">
-                            <span className="font-semibold">Concept:</span> {neighborDetails.name}
+                        <div className="space-y-2">
+                          <div className="text-xs text-gray-400 mb-1">Concept details</div>
+                          
+                          {/* ✅ UPDATED: Node name in white */}
+                          <div className="font-semibold text-sm text-white">
+                            {neighborDetails.name}
                           </div>
                           
                           {neighborDetails.properties?.definition && (
-                            <div className="mb-2 p-2 bg-blue-900/20 border border-blue-700/30 rounded">
+                            <div className="p-2 bg-blue-900/20 border border-blue-700/30 rounded">
                               <div className="text-xs text-blue-400 font-semibold mb-1">Definition:</div>
                               <div className="text-xs text-gray-300">{neighborDetails.properties.definition}</div>
                             </div>
@@ -449,7 +506,7 @@ export default function RightSidebar({
                         </div>
                       )}
 
-                      {/* ✅ Fallback for other node types */}
+                      {/* Fallback for other node types */}
                       {neighborDetails &&
                         neighborDetails.node_type !== 'section' &&
                         neighborDetails.node_type !== 'index' &&

@@ -54,7 +54,6 @@ export default function DocumentModal({
         console.log('=== DocumentModal loading ===');
         console.log('docId:', docId);
 
-        // For US Code view, fetchDocument gives metadata; fetchDocumentText gives section_text
         const [doc, textData, nodeDetails] = await Promise.all([
           fetchDocument(docId),
           fetchDocumentText(docId),
@@ -66,23 +65,25 @@ export default function DocumentModal({
         console.log('Fetched nodeDetails:', nodeDetails);
 
         setDocument({
-  ...doc,  // ← Changed from {doc, to ...doc,
-  title: nodeDetails?.title,
-  full_name: nodeDetails?.full_name,
-  text: nodeDetails?.text,
-  part: nodeDetails?.part,
-  chapter: nodeDetails?.chapter,
-  subchapter: nodeDetails?.subchapter,
-  section: nodeDetails?.section
-});
+          ...doc,
+          title: nodeDetails?.title,
+          full_name: nodeDetails?.full_name,
+          text: nodeDetails?.text,
+          part: nodeDetails?.part,
+          chapter: nodeDetails?.chapter,
+          subchapter: nodeDetails?.subchapter,
+          section: nodeDetails?.section,
+          display_label: nodeDetails?.display_label,
+          index_heading: nodeDetails?.index_heading,
+        });
         setDocumentText(textData.text);
 
-      console.log('Final documentText length:', textData.text?.length);
-  } catch (err) {
-    console.error('Error loading document:', err);
-    setError(err instanceof Error ? err.message : 'Failed to load section text');
-  } finally {
-    setLoading(false);
+        console.log('Final documentText length:', textData.text?.length);
+      } catch (err) {
+        console.error('Error loading document:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load section text');
+      } finally {
+        setLoading(false);
       }
     };
 
@@ -100,7 +101,6 @@ export default function DocumentModal({
     const primaryPatterns: string[] = [];
     const secondaryPatterns: string[] = [];
 
-    // NEW: Parse search keywords
     if (searchKeywords) {
       searchKeywords.split(',').forEach((keyword) => {
         const trimmed = keyword.trim();
@@ -128,7 +128,6 @@ export default function DocumentModal({
       });
     }
 
-    // Find search keyword matches (green)
     if (searchPatterns.length > 0) {
       const regex = new RegExp(`(${searchPatterns.join('|')})`, 'gi');
       let match;
@@ -142,7 +141,6 @@ export default function DocumentModal({
       }
     }
 
-    // Find primary matches (yellow)
     if (primaryPatterns.length > 0) {
       const regex = new RegExp(`(${primaryPatterns.join('|')})`, 'gi');
       let match;
@@ -156,7 +154,6 @@ export default function DocumentModal({
       }
     }
 
-    // Find secondary matches (orange)
     if (secondaryPatterns.length > 0) {
       const regex = new RegExp(`(${secondaryPatterns.join('|')})`, 'gi');
       let match;
@@ -188,10 +185,11 @@ export default function DocumentModal({
     searchTerms: string | null,
   ): JSX.Element[] => {
     console.log('🎨 DocumentModal highlightText called with:', {
-    searchTerms,
-    term,
-    secondaryTerm
-  }); 
+      searchTerms,
+      term,
+      secondaryTerm
+    });
+    
     if (!term && !secondaryTerm && !searchTerms) {
       return [<span key="0">{text}</span>];
     }
@@ -202,7 +200,6 @@ export default function DocumentModal({
       const primaryWords = new Set<string>();
       const secondaryWords = new Set<string>();
 
-      // Parse search keywords (green - highest priority)
       if (searchTerms) {
         searchTerms.split(',').forEach((keyword) => {
           const trimmed = keyword.trim();
@@ -213,7 +210,6 @@ export default function DocumentModal({
         });
       }
 
-      // Parse primary term (yellow)
       if (term) {
         patterns.push(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
         term.split(/\s+/).forEach((word) => {
@@ -224,7 +220,6 @@ export default function DocumentModal({
         });
       }
 
-      // Parse secondary term (orange)
       if (secondaryTerm) {
         patterns.push(secondaryTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
         secondaryTerm.split(/\s+/).forEach((word) => {
@@ -245,9 +240,6 @@ export default function DocumentModal({
         const partStart = currentIndex;
         currentIndex += part.length;
 
-        // Priority: search keywords (green) > primary term (yellow) > secondary term (orange)
-        
-        // Check if it's a search keyword match
         let isSearchMatch = false;
         for (const searchWord of searchWords) {
           if (partLower.includes(searchWord) || searchWord.includes(partLower)) {
@@ -270,7 +262,6 @@ export default function DocumentModal({
           );
         }
 
-        // Check primary term (yellow)
         if (term && (partLower === term.toLowerCase() || primaryWords.has(partLower))) {
           return (
             <mark
@@ -285,7 +276,6 @@ export default function DocumentModal({
           );
         }
 
-        // Check secondary term (orange)
         if (
           secondaryTerm &&
           (partLower === secondaryTerm.toLowerCase() || secondaryWords.has(partLower))
@@ -319,50 +309,65 @@ export default function DocumentModal({
         className="bg-gray-800 rounded-lg shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col relative border border-gray-700"
         onClick={(e) => e.stopPropagation()}
       >
-       {/* Header */}
-<div className="p-6 border-b border-gray-700 flex justify-between items-start">
-  <div className="flex-1">
-    {/* Display full_name if available */}
-    {document && document.full_name && (
-      <h3 className="text-lg font-medium text-gray-400 mb-1">
-        {document.full_name}
-      </h3>
-    )}
-    
-    {/* Display node name/id as the main heading */}
-    <h2 className="text-2xl font-semibold text-blue-400 mb-2">
-      {document?.name || document?.doc_id || docId}
-    </h2>
-    
-    {document && (
-      <div className="space-y-1 text-sm">
-        {document.one_sentence_summary && (
-          <p className="text-gray-300">{document.one_sentence_summary}</p>
-        )}
-        <div className="flex gap-4 text-gray-500">
-          <span className="px-2 py-1 bg-gray-700 rounded">
-            {document.category}
-          </span>
-          {document.date_range_earliest && (
-            <span>
-              {document.date_range_earliest}
-              {document.date_range_latest &&
-              document.date_range_latest !== document.date_range_earliest
-                ? ` to ${document.date_range_latest}`
-                : ''}
-            </span>
-          )}
+        {/* Header */}
+        <div className="p-6 border-b border-gray-700 flex justify-between items-start">
+          <div className="flex-1">
+            {/* Main heading - use display_label if available */}
+            <h2 className="text-2xl font-semibold text-blue-400 mb-3">
+              {document?.display_label || document?.name || document?.doc_id || docId}
+            </h2>
+            
+            {/* ✅ Show hierarchy for index nodes (matching forms structure) */}
+            {document && (document.title || document.part || document.chapter || document.subchapter || document.section) && (
+              <div className="space-y-1 text-sm text-gray-300 mb-3 font-mono">
+                {document.title && (
+                  <div>
+                    <span className="text-gray-500">Title:</span> {document.title}
+                  </div>
+                )}
+                {document.part && (
+                  <div>
+                    <span className="text-gray-500">Part:</span> {document.part}
+                  </div>
+                )}
+                {document.chapter && (
+                  <div>
+                    <span className="text-gray-500">Chapter:</span> {document.chapter}
+                  </div>
+                )}
+                {document.subchapter && (
+                  <div>
+                    <span className="text-gray-500">Subchapter:</span> {document.subchapter}
+                  </div>
+                )}
+                {document.section && (
+                  <div>
+                    <span className="text-gray-500">Section:</span> {document.section}
+                  </div>
+                )}
+                {/* ✅ Show heading at the bottom if it exists */}
+                {document.index_heading && document.index_heading.trim() !== '' && (
+                  <div>
+                    <span className="text-gray-500">Heading:</span> {document.index_heading}
+                  </div>
+                )}
+              </div>
+            )}
+            
+            {/* Full name if available (for non-index nodes) */}
+            {document && document.full_name && !document.title && !document.section && (
+              <h3 className="text-lg font-medium text-gray-400 mb-1">
+                {document.full_name}
+              </h3>
+            )}
+          </div>
+          <button
+            onClick={onClose}
+            className="ml-4 text-gray-400 hover:text-white text-2xl leading-none transition-colors"
+          >
+            ✕
+          </button>
         </div>
-      </div>
-    )}
-  </div>
-  <button
-    onClick={onClose}
-    className="ml-4 text-gray-400 hover:text-white text-2xl leading-none transition-colors"
-  >
-    ✕
-  </button>
-</div>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 pr-12" ref={contentRef}>
@@ -378,7 +383,16 @@ export default function DocumentModal({
             </div>
           )}
 
-          {!loading && !error && documentText && (
+          {/* ✅ Show message when no text is available */}
+          {!loading && !error && (!documentText || documentText.trim() === '') && (
+            <div className="flex items-center justify-center py-12">
+              <div className="text-gray-400 text-center">
+                <p className="text-lg">Full text for this node is not available.</p>
+              </div>
+            </div>
+          )}
+
+          {!loading && !error && documentText && documentText.trim() !== '' && (
             <div className="prose prose-invert max-w-none">
               <div className="whitespace-pre-wrap text-gray-300 leading-relaxed font-mono text-sm">
                 {highlightText(

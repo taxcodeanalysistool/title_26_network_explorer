@@ -86,6 +86,8 @@ export interface Relationship {
   target_id?: string;
   
   definition?: string;    // For definition relationships
+  actor_display_label?: string; 
+  target_display_label?: string;
 }
 
 export interface Actor {

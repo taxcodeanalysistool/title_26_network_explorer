@@ -363,10 +363,12 @@ export async function fetchNodeDetails(nodeId: string): Promise<any> {
     return null;
   }
   
-  // ✅ Merge properties into the main object for easier access
+  console.log('✅ Found node:', node); // ✅ ADD THIS DEBUG LINE
+  
+  // ✅ Spread node first (has all top-level fields), then properties
   return {
     ...node,
-    ...(node as any).properties,  // Spread properties to top level
+    ...(node as any).properties,
   };
 }
 

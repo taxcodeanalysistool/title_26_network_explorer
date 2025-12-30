@@ -12,21 +12,23 @@ interface NetworkGraphProps {
   onActorClick: (actorName: string | null) => void;
   minDensity: number; // Keep for compatibility but don't use it
   actorTotalCounts: Record<string, number>;
+  enabledCategories?: Set<string>;
+  enabledNodeTypes?: Set<string>;
 }
 
 function baseColorForType(t?: NodeType): string {
   switch (t) {
     case 'section':
     case 'index':
-      return '#41378F'; // ink
+      return '#41378F'; // purple/ink
     case 'entity':
-      return '#F0A734'; // orange
     case 'concept':
-      return '#9C3391'; // magenta
+      return '#F0A734'; // ✅ UPDATED: Both use orange
     default:
       return '#AFBBE8'; // steel
   }
 }
+
 
 export default function NetworkGraph({
   relationships,
@@ -34,7 +36,9 @@ export default function NetworkGraph({
   selectedActor,
   onActorClick,
   minDensity, // Not used anymore
-  actorTotalCounts
+  actorTotalCounts,
+  enabledCategories,
+  enabledNodeTypes
 }: NetworkGraphProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const simulationRef = useRef<d3.Simulation<GraphNode, GraphLink> | null>(null);
@@ -166,35 +170,33 @@ export default function NetworkGraph({
     const strength = (v: number) => v / maxVal;
 
     const sectionColorScale = d3.scaleSequential((t: number) =>
-      d3.interpolateRgb('#9B96C9', '#41378F')(t)
-    );
-    const entityColorScale = d3.scaleSequential((t: number) =>
-      d3.interpolateRgb('#F9D99B', '#F0A734')(t)
-    );
-    const conceptColorScale = d3.scaleSequential((t: number) =>
-      d3.interpolateRgb('#E8B3E3', '#9C3391')(t)
-    );
+  d3.interpolateRgb('#9B96C9', '#41378F')(t)
+);
+// ✅ UPDATED: Use orange for both entities and concepts
+const entityConceptColorScale = d3.scaleSequential((t: number) =>
+  d3.interpolateRgb('#F9D99B', '#F0A734')(t)
+);
 
-    const nodes = allNodes.map(node => {
-      const t = strength(node.val);
+const nodes = allNodes.map(node => {
+  const t = strength(node.val);
 
-      let color = node.baseColor || baseColorForType(node.node_type);
-      if (node.node_type === 'section' || node.node_type === 'index') {
-        color = sectionColorScale(t);
-      } else if (node.node_type === 'entity') {
-        color = entityColorScale(t);
-      } else if (node.node_type === 'concept') {
-        color = conceptColorScale(t);
-      }
+  let color = node.baseColor || baseColorForType(node.node_type);
+  if (node.node_type === 'section' || node.node_type === 'index') {
+    color = sectionColorScale(t);
+  } else if (node.node_type === 'entity' || node.node_type === 'concept') {
+    // ✅ UPDATED: Both use orange scale
+    color = entityConceptColorScale(t);
+  }
 
-      return {
-        ...node,
-        val: node.val,
-        totalVal: node.val,
-        color,
-        baseColor: color,
-      };
-    });
+  return {
+    ...node,
+    val: node.val,
+    totalVal: node.val,
+    color,
+    baseColor: color,
+  };
+});
+
 
     return {
       nodes,
@@ -209,6 +211,8 @@ export default function NetworkGraph({
     console.log('graphData.nodes:', graphData.nodes.length);
     console.log('graphData.links:', graphData.links.length);
     console.log('Sample node:', graphData.nodes[0]);
+    console.log('Timestamp:', Date.now());
+    console.trace('Called from:');
 
     const width = svgRef.current.clientWidth;
     const height = svgRef.current.clientHeight;
@@ -510,9 +514,9 @@ export default function NetworkGraph({
     <div className="relative w-full h-full">
       <svg
         ref={svgRef}
-        className="w-full h-full bg-[#161400]"
+        className="w-full h-full bg-gray-900"
       />
-      <div className="absolute bottom-0 left-0 right-0 bg-[#434232] px-4 py-2 text-xs text-[#C1BCAE] text-center">
+      <div className="absolute bottom-0 left-0 right-0 bg-gray-800 px-4 py-2 text-xs text-gray-400 text-center border-t border-gray-700">
         <span>Click nodes to explore relationships</span>
         <span className="mx-3">•</span>
         <span>Scroll to zoom</span>
