@@ -34,9 +34,6 @@ export default function DocumentModal({
   const contentRef = useRef<HTMLDivElement>(null);
   const matchRefs = useRef<Map<number, HTMLElement>>(new Map());
 
-  console.log('📄 DocumentModal data:', { docId, document, documentText: documentText?.substring(0, 100) });
-
-  // Common words to exclude from highlighting
   const commonWords = new Set([
     'the', 'and', 'or', 'to', 'from', 'in', 'on', 'at', 'by', 'for', 'with',
     'about', 'as', 'into', 'through', 'during', 'before', 'after', 'above',
@@ -51,34 +48,27 @@ export default function DocumentModal({
       setError(null);
 
       try {
-        console.log('=== DocumentModal loading ===');
-        console.log('docId:', docId);
-
         const [doc, textData, nodeDetails] = await Promise.all([
           fetchDocument(docId),
           fetchDocumentText(docId),
           fetchNodeDetails(docId)
         ]);
 
-        console.log('Fetched doc:', doc);
-        console.log('Fetched textData:', textData);
-        console.log('Fetched nodeDetails:', nodeDetails);
-
         setDocument({
           ...doc,
           title: nodeDetails?.title,
+          subtitle: nodeDetails?.subtitle,
           full_name: nodeDetails?.full_name,
           text: nodeDetails?.text,
           part: nodeDetails?.part,
           chapter: nodeDetails?.chapter,
           subchapter: nodeDetails?.subchapter,
           section: nodeDetails?.section,
+          subsection: nodeDetails?.subsection,
           display_label: nodeDetails?.display_label,
           index_heading: nodeDetails?.index_heading,
         });
         setDocumentText(textData.text);
-
-        console.log('Final documentText length:', textData.text?.length);
       } catch (err) {
         console.error('Error loading document:', err);
         setError(err instanceof Error ? err.message : 'Failed to load section text');
@@ -90,7 +80,6 @@ export default function DocumentModal({
     loadDocument();
   }, [docId]);
 
-  // Calculate match positions when text loads
   useEffect(() => {
     if (!documentText) return;
 
@@ -169,7 +158,7 @@ export default function DocumentModal({
 
     positions.sort((a, b) => a.index - b.index);
     setMatchPositions(positions);
-  }, [documentText, highlightTerm, secondaryHighlightTerm, searchKeywords]);
+  }, [documentText, highlightTerm, secondaryHighlightTerm, searchKeywords, commonWords]);
 
   const scrollToMatch = (index: number) => {
     const element = matchRefs.current.get(index);
@@ -184,12 +173,6 @@ export default function DocumentModal({
     secondaryTerm: string | null,
     searchTerms: string | null,
   ): JSX.Element[] => {
-    console.log('🎨 DocumentModal highlightText called with:', {
-      searchTerms,
-      term,
-      secondaryTerm
-    });
-    
     if (!term && !secondaryTerm && !searchTerms) {
       return [<span key="0">{text}</span>];
     }
@@ -309,20 +292,22 @@ export default function DocumentModal({
         className="bg-gray-800 rounded-lg shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col relative border border-gray-700"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div className="p-6 border-b border-gray-700 flex justify-between items-start">
           <div className="flex-1">
-            {/* Main heading - use display_label if available */}
             <h2 className="text-2xl font-semibold text-blue-400 mb-3">
               {document?.display_label || document?.name || document?.doc_id || docId}
             </h2>
             
-            {/* ✅ Show hierarchy for index nodes (matching forms structure) */}
             {document && (document.title || document.part || document.chapter || document.subchapter || document.section) && (
               <div className="space-y-1 text-sm text-gray-300 mb-3 font-mono">
                 {document.title && (
                   <div>
                     <span className="text-gray-500">Title:</span> {document.title}
+                  </div>
+                )}
+                {document.subtitle && (
+                  <div>
+                    <span className="text-gray-500">Subtitle:</span> {document.subtitle}
                   </div>
                 )}
                 {document.part && (
@@ -345,7 +330,11 @@ export default function DocumentModal({
                     <span className="text-gray-500">Section:</span> {document.section}
                   </div>
                 )}
-                {/* ✅ Show heading at the bottom if it exists */}
+                {document.subsection && (
+                  <div>
+                    <span className="text-gray-500">Subsection:</span> {document.subsection}
+                  </div>
+                )}
                 {document.index_heading && document.index_heading.trim() !== '' && (
                   <div>
                     <span className="text-gray-500">Heading:</span> {document.index_heading}
@@ -354,7 +343,6 @@ export default function DocumentModal({
               </div>
             )}
             
-            {/* Full name if available (for non-index nodes) */}
             {document && document.full_name && !document.title && !document.section && (
               <h3 className="text-lg font-medium text-gray-400 mb-1">
                 {document.full_name}
@@ -369,8 +357,27 @@ export default function DocumentModal({
           </button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 pr-12" ref={contentRef}>
+        <div className="flex-1 overflow-y-auto p-6 pr-12 relative" ref={contentRef}>
+          {!loading && !error && matchPositions.length > 0 && (
+            <div className="absolute right-4 top-0 bottom-0 w-3 bg-gray-700/50 rounded-full pointer-events-none z-10">
+              {matchPositions.map((match, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => scrollToMatch(match.index)}
+                  className={`absolute w-3 h-3 rounded-full transform transition-all hover:scale-150 pointer-events-auto ${
+                    match.type === 'search'
+                      ? 'bg-green-300 hover:bg-green-200'
+                      : match.type === 'primary'
+                      ? 'bg-yellow-400 hover:bg-yellow-300'
+                      : 'bg-orange-300 hover:bg-orange-200'
+                  }`}
+                  style={{ top: `${match.percentage}%` }}
+                  title={`${match.term} (${idx + 1}/${matchPositions.length})`}
+                />
+              ))}
+            </div>
+          )}
+
           {loading && (
             <div className="flex items-center justify-center py-12">
               <div className="text-gray-400">Loading section text...</div>
@@ -383,7 +390,6 @@ export default function DocumentModal({
             </div>
           )}
 
-          {/* ✅ Show message when no text is available */}
           {!loading && !error && (!documentText || documentText.trim() === '') && (
             <div className="flex items-center justify-center py-12">
               <div className="text-gray-400 text-center">
@@ -406,28 +412,6 @@ export default function DocumentModal({
           )}
         </div>
 
-        {/* Scroll indicator */}
-        {!loading && !error && matchPositions.length > 0 && (
-          <div className="absolute right-4 top-32 bottom-24 w-3 bg-gray-700/50 rounded-full pointer-events-none z-10">
-            {matchPositions.map((match, idx) => (
-              <button
-                key={idx}
-                onClick={() => scrollToMatch(match.index)}
-                className={`absolute w-3 h-3 rounded-full transform transition-all hover:scale-150 pointer-events-auto ${
-                  match.type === 'search'
-                    ? 'bg-green-300 hover:bg-green-200'
-                    : match.type === 'primary'
-                    ? 'bg-yellow-400 hover:bg-yellow-300'
-                    : 'bg-orange-300 hover:bg-orange-200'
-                }`}
-                style={{ top: `${match.percentage}%` }}
-                title={`${match.term} (${idx + 1}/${matchPositions.length})`}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Footer */}
         <div className="p-4 border-t border-gray-700 flex justify-between items-center">
           <div className="text-sm text-gray-500 flex gap-4">
             {searchKeywords && (

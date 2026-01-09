@@ -3,45 +3,42 @@
 export type NodeType = 'section' | 'entity' | 'concept' | 'index';
 
 export interface GraphNode extends d3.SimulationNodeDatum {
-  id: string;          // e.g. "term:income", "index:title-26_section-61"
-  name: string;        // human-readable label
-  val?: number;         // used for node size (degree) - computed at runtime
-  totalVal?: number;   // degree before filtering - computed at runtime
-  color?: string;      // computed at runtime based on type + degree
-  baseColor?: string;  // computed at runtime
-  node_type: NodeType; // Required
+  id: string;
+  name: string;
+  node_type: NodeType;
+  
+  // Runtime computed properties
+  val?: number;
+  totalVal?: number;
+  color?: string;
+  baseColor?: string;
 
-  // NEW: Index/Section-specific metadata (from indexes_output.csv)
-  title?: string | null;     // parsed from name (e.g., "26")
-  part?: string | null;      // parsed from name
-  chapter?: string | null;   // parsed from name
-  subchapter?: string | null;// parsed from name
-  section?: string | null;   // parsed from name
-  display_label?: string | null; // ✅ ADDED: e.g., "[26 U.S.C. 61]"
+  // Hierarchy fields (parsed from node name)
+  title?: string | null;
+  subtitle?: string | null;
+  part?: string | null;
+  chapter?: string | null;
+  subchapter?: string | null;
+  section?: string | null;
+  subsection?: string | null;
+  display_label?: string | null;
 
-  // ✅ NEW: Properties object containing all data from CSV
+  // Properties from CSV data
   properties?: {
-    full_name?: string;        // From indexes: full name of statute
-    text?: string;             // From indexes: section text content
-    definition?: string;       // ✅ ADDED: From terms that are defined
-    embedding?: number[];      // From both indexes and terms
-    full_name_embedding?: number[]; // From indexes
-    [key: string]: any;        // Allow any other properties
+    full_name?: string;
+    text?: string;
+    definition?: string;
+    [key: string]: any;
   };
 
-  // LEGACY/COMPATIBILITY: Keep these at top level for backward compatibility
+  // Legacy compatibility (mapped from properties or hierarchy)
   full_name?: string;
   text?: string;
-  section_num?: string | number;
-  section_heading?: string | null;
   section_text?: string | null;
-  title_num?: number;
-  entity?: string | null;
-  tag?: string | null;
-  term_type?: string;        // 'Entity' or 'Concept' from old data
-  index_type?: string;       // 'Index' from old data
+  term_type?: string;
+  index_heading?: string;
 
-  // D3 simulation properties (from d3.SimulationNodeDatum)
+  // D3 simulation properties (inherited from d3.SimulationNodeDatum)
   x?: number;
   y?: number;
   vx?: number;
@@ -53,15 +50,13 @@ export interface GraphNode extends d3.SimulationNodeDatum {
 export interface GraphLink {
   source: string | GraphNode;
   target: string | GraphNode;
-  edge_type: 'definition' | 'reference' | 'hierarchy'; // ✅ More specific type
-  action: string;              // 'defines', 'references', 'includes'
+  edge_type: 'definition' | 'reference' | 'hierarchy';
+  action: string;
   
-  // Optional edge properties
-  definition?: string;         // For definition edges
+  definition?: string;
   location?: string;
   timestamp?: string;
   weight?: number;
-  count?: number;
 }
 
 export interface GraphData {
@@ -69,14 +64,13 @@ export interface GraphData {
   links: GraphLink[];
 }
 
-// Relationship objects for lists / right sidebar.
 export interface Relationship {
   id: number;
   doc_id: string;
   timestamp: string | null;
-  actor: string;          // label of source node
+  actor: string;
   action: string;
-  target: string;         // label of target node
+  target: string;
   location: string | null;
   tags: string[];
 
@@ -84,8 +78,7 @@ export interface Relationship {
   target_type?: NodeType;
   actor_id?: string;
   target_id?: string;
-  
-  definition?: string;    // For definition relationships
+  definition?: string;
   actor_display_label?: string; 
   target_display_label?: string;
 }
@@ -111,14 +104,15 @@ export interface Document {
   date_range_earliest: string | null;
   date_range_latest: string | null;
   
-  // NEW: Add fields from new data structure
   full_name?: string;
   text?: string;
   title?: string | null;
+  subtitle?: string | null;
   part?: string | null;
   chapter?: string | null;
   subchapter?: string | null;
   section?: string | null;
+  subsection?: string | null;
 }
 
 export interface TagCluster {
@@ -129,26 +123,15 @@ export interface TagCluster {
 }
 
 export interface NetworkBuilderState {
-  // Keyword search
   searchTerms: string[];
-  searchFields: ('text' | 'full_name' | 'display_label' | 'definition' | 'entity' | 'concept' | 'properties')[]; // ✅ UPDATED: New search fields
-  
-  // Node type filters
-  allowedNodeTypes: ('section' | 'entity' | 'concept' | 'index')[]; // ✅ ADDED 'index'
-  
-  // Edge type filters
+  searchFields: ('text' | 'full_name' | 'display_label' | 'definition' | 'entity' | 'concept' | 'properties')[];
+  allowedNodeTypes: ('section' | 'entity' | 'concept' | 'index')[];
   allowedEdgeTypes: ('definition' | 'reference' | 'hierarchy')[];
-  
-  // Title/section filters (keep for potential future use)
   allowedTitles: number[];
   allowedSections: string[];
-  
-  // Expansion settings
   seedNodeIds: string[];
   expansionDepth: number;
   maxNodesPerExpansion: number;
-  
-  // Overall cap
   maxTotalNodes: number;
 }
 

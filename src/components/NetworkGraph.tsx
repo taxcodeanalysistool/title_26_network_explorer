@@ -10,7 +10,7 @@ interface NetworkGraphProps {
   graphData?: { nodes: GraphNode[], links: GraphLink[] };
   selectedActor: string | null;
   onActorClick: (actorName: string | null) => void;
-  minDensity: number; // Keep for compatibility but don't use it
+  minDensity: number;
   actorTotalCounts: Record<string, number>;
   enabledCategories?: Set<string>;
   enabledNodeTypes?: Set<string>;
@@ -20,25 +20,21 @@ function baseColorForType(t?: NodeType): string {
   switch (t) {
     case 'section':
     case 'index':
-      return '#41378F'; // purple/ink
+      return '#41378F';
     case 'entity':
     case 'concept':
-      return '#F0A734'; // ✅ UPDATED: Both use orange
+      return '#F0A734';
     default:
-      return '#AFBBE8'; // steel
+      return '#AFBBE8';
   }
 }
-
 
 export default function NetworkGraph({
   relationships,
   graphData: externalGraphData, 
   selectedActor,
   onActorClick,
-  minDensity, // Not used anymore
   actorTotalCounts,
-  enabledCategories,
-  enabledNodeTypes
 }: NetworkGraphProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const simulationRef = useRef<d3.Simulation<GraphNode, GraphLink> | null>(null);
@@ -51,7 +47,6 @@ export default function NetworkGraph({
   const [onDemandCounts, setOnDemandCounts] = useState<Record<string, number>>({});
   const [displayLabels, setDisplayLabels] = useState<Record<string, string>>({});
 
-  // Fetch display label for a node
   const fetchDisplayLabel = async (nodeId: string) => {
     if (displayLabels[nodeId]) return displayLabels[nodeId];
     
@@ -62,45 +57,34 @@ export default function NetworkGraph({
         return details.display_label;
       }
     } catch (err) {
-      console.error('Failed to fetch display label for:', nodeId, err);
+      console.error('Failed to fetch display label:', nodeId);
     }
     return null;
   };
 
   const graphData = useMemo(() => {
+    if (externalGraphData) {
+      const validNodeIds = new Set(externalGraphData.nodes.map(n => n.id));
+      
+      const validLinks = externalGraphData.links.filter(link => {
+        const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
+        const targetId = typeof link.target === 'string' ? link.target : link.target.id;
+        return validNodeIds.has(sourceId) && validNodeIds.has(targetId);
+      });
+      
+      return {
+        nodes: externalGraphData.nodes,
+        links: validLinks
+      };
+    }
 
-    // Bottom-up mode: use pre-built graph data
-  if (externalGraphData) {
-    console.log('=== Using external graph data ===');
-    console.log('Nodes:', externalGraphData.nodes.length);
-    console.log('Links:', externalGraphData.links.length);
-    
-    // Create a set of valid node IDs for quick lookup
-    const validNodeIds = new Set(externalGraphData.nodes.map(n => n.id));
-    
-    // Filter links to only include those where both endpoints exist
-    const validLinks = externalGraphData.links.filter(link => {
-      const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
-      const targetId = typeof link.target === 'string' ? link.target : link.target.id;
-      return validNodeIds.has(sourceId) && validNodeIds.has(targetId);
-    });
-    
-    console.log('Valid links after filtering:', validLinks.length);
-    
-    return {
-      nodes: externalGraphData.nodes,
-      links: validLinks
-    };
-  }
+    if (!relationships || relationships.length === 0) {
+      return { nodes: [] as GraphNode[], links: [] as GraphLink[] };
+    }
 
-  // Top-down mode: build from relationships
-  if (!relationships || relationships.length === 0) {
-    return { nodes: [] as GraphNode[], links: [] as GraphLink[] };
-  }
-
-  const nodeMap = new Map<string, GraphNode>();
-  const links: GraphLink[] = [];
-  const edgeMap = new Map<string, GraphLink & { count: number }>();
+    const nodeMap = new Map<string, GraphNode>();
+    const links: GraphLink[] = [];
+    const edgeMap = new Map<string, GraphLink & { count: number }>();
 
     relationships.forEach((rel) => {
       const sourceId = rel.actor_id ?? rel.actor;
@@ -166,53 +150,39 @@ export default function NetworkGraph({
     }
 
     const maxVal = Math.max(...allNodes.map(n => n.val), 1);
-
     const strength = (v: number) => v / maxVal;
 
     const sectionColorScale = d3.scaleSequential((t: number) =>
-  d3.interpolateRgb('#9B96C9', '#41378F')(t)
-);
-// ✅ UPDATED: Use orange for both entities and concepts
-const entityConceptColorScale = d3.scaleSequential((t: number) =>
-  d3.interpolateRgb('#F9D99B', '#F0A734')(t)
-);
+      d3.interpolateRgb('#9B96C9', '#41378F')(t)
+    );
+    const entityConceptColorScale = d3.scaleSequential((t: number) =>
+      d3.interpolateRgb('#F9D99B', '#F0A734')(t)
+    );
 
-const nodes = allNodes.map(node => {
-  const t = strength(node.val);
+    const nodes = allNodes.map(node => {
+      const t = strength(node.val);
 
-  let color = node.baseColor || baseColorForType(node.node_type);
-  if (node.node_type === 'section' || node.node_type === 'index') {
-    color = sectionColorScale(t);
-  } else if (node.node_type === 'entity' || node.node_type === 'concept') {
-    // ✅ UPDATED: Both use orange scale
-    color = entityConceptColorScale(t);
-  }
+      let color = node.baseColor || baseColorForType(node.node_type);
+      if (node.node_type === 'section' || node.node_type === 'index') {
+        color = sectionColorScale(t);
+      } else if (node.node_type === 'entity' || node.node_type === 'concept') {
+        color = entityConceptColorScale(t);
+      }
 
-  return {
-    ...node,
-    val: node.val,
-    totalVal: node.val,
-    color,
-    baseColor: color,
-  };
-});
+      return {
+        ...node,
+        val: node.val,
+        totalVal: node.val,
+        color,
+        baseColor: color,
+      };
+    });
 
-
-    return {
-      nodes,
-      links,
-    };
+    return { nodes, links };
   }, [relationships, externalGraphData]);
 
   useEffect(() => {
     if (!svgRef.current) return;
-
-    console.log('=== NetworkGraph rendering ===');
-    console.log('graphData.nodes:', graphData.nodes.length);
-    console.log('graphData.links:', graphData.links.length);
-    console.log('Sample node:', graphData.nodes[0]);
-    console.log('Timestamp:', Date.now());
-    console.trace('Called from:');
 
     const width = svgRef.current.clientWidth;
     const height = svgRef.current.clientHeight;
@@ -325,28 +295,14 @@ const nodes = allNodes.map(node => {
       .attr('stroke', '#fff')
       .attr('stroke-width', 1)
       .style('cursor', 'pointer')
-      
       .on('click', (event, d) => {
-  event.stopPropagation();
-  
-  console.log('🖱️ NODE CLICKED');
-  console.log('Clicked node name:', d.name);
-  console.log('Current selectedActor:', selectedActor);
-  
-  const next = selectedActor === d.name ? null : d.name;
-  console.log('Setting selectedActor to:', next);
-  
-  onActorClick(next);
-  // Removed simulation.stop() - let it run naturally
-});
-
-
-
-
+        event.stopPropagation();
+        const next = selectedActor === d.name ? null : d.name;
+        onActorClick(next);
+      });
 
     node.append('text')
       .text((d) => {
-        // Use display_label for index/section nodes if available, otherwise use name
         if ((d.node_type === 'index' || d.node_type === 'section') && d.display_label) {
           return d.display_label;
         }
@@ -374,13 +330,10 @@ const nodes = allNodes.map(node => {
       .style('z-index', '1000');
 
     node.on('mouseover', async (event, d) => {
-      // ✅ Fetch display label for index nodes
       let displayName = d.name;
       if ((d.node_type === 'index' || d.node_type === 'section') && !d.display_label) {
         const label = await fetchDisplayLabel(d.id);
-        if (label) {
-          displayName = label;
-        }
+        if (label) displayName = label;
       } else if (d.display_label) {
         displayName = d.display_label;
       }
@@ -398,12 +351,10 @@ const nodes = allNodes.map(node => {
           setOnDemandCounts(prev => ({ ...prev, [d.name]: count }));
           totalCount = count;
 
-          tooltip
-            .html(`<strong>${displayName}</strong><br/>${d.val} connections<br/>(${totalCount} total)`);
+          tooltip.html(`<strong>${displayName}</strong><br/>${d.val} connections<br/>(${totalCount} total)`);
         } catch (error) {
           console.error('Error fetching actor count:', error);
-          tooltip
-            .html(`<strong>${displayName}</strong><br/>${d.val} connections`);
+          tooltip.html(`<strong>${displayName}</strong><br/>${d.val} connections`);
         }
       } else {
         tooltip
@@ -442,17 +393,14 @@ const nodes = allNodes.map(node => {
     });
 
     simulation.on('tick', () => {
-  console.log('⚡ TICK fired'); // Add this to see tick frequency
-  
-  link
-    .attr('x1', (d: any) => d.source.x)
-    .attr('y1', (d: any) => d.source.y)
-    .attr('x2', (d: any) => d.target.x)
-    .attr('y2', (d: any) => d.target.y);
+      link
+        .attr('x1', (d: any) => d.source.x)
+        .attr('y1', (d: any) => d.source.y)
+        .attr('x2', (d: any) => d.target.x)
+        .attr('y2', (d: any) => d.target.y);
 
-  node.attr('transform', (d: any) => `translate(${d.x},${d.y})`);
-});
-
+      node.attr('transform', (d: any) => `translate(${d.x},${d.y})`);
+    });
 
     return () => {
       simulation.stop();
@@ -460,62 +408,43 @@ const nodes = allNodes.map(node => {
     };
   }, [graphData]);
 
- useEffect(() => {
-  if (!nodeGroupRef.current || !linkGroupRef.current) return;
+  useEffect(() => {
+    if (!nodeGroupRef.current || !linkGroupRef.current) return;
+    
+    nodeGroupRef.current.selectAll('circle')
+      .attr('fill', (d: any) => {
+        return selectedActor && d.name === selectedActor ? '#06b6d4' : d.baseColor;
+      });
 
-  console.log('🎨 HIGHLIGHT EFFECT RUNNING');
-  console.log('selectedActor:', selectedActor);
-  console.log('nodeGroupRef exists:', !!nodeGroupRef.current);
-  
-  // Check what nodes are available
-  const allNodes = nodeGroupRef.current.data();
-  console.log('Total nodes in graph:', allNodes.length);
-  console.log('Sample of node names:', allNodes.slice(0, 3).map((d: any) => d.name));
-  
-  // ✅ Compare by name for compatibility with rest of app
-  nodeGroupRef.current.selectAll('circle')
-    .attr('fill', (d: any) => {
-      const isSelected = selectedActor && d.name === selectedActor;
-      if (isSelected) {
-        console.log('✅ MATCH FOUND - Highlighting node:', d.name);
-      }
-      return isSelected ? '#06b6d4' : d.baseColor;
-    });
+    nodeGroupRef.current.selectAll('text')
+      .attr('font-weight', (d: any) => d.name === selectedActor ? 'bold' : 'normal');
 
-  nodeGroupRef.current.selectAll('text')
-    .attr('font-weight', (d: any) => d.name === selectedActor ? 'bold' : 'normal');
-
-  linkGroupRef.current
-    .attr('stroke', (d: any) => {
-      if (selectedActor) {
-        const sourceNode = typeof d.source === 'string' ? { name: d.source } : d.source;
-        const targetNode = typeof d.target === 'string' ? { name: d.target } : d.target;
-        if (sourceNode.name === selectedActor || targetNode.name === selectedActor) {
-          return '#22c55e';
+    linkGroupRef.current
+      .attr('stroke', (d: any) => {
+        if (selectedActor) {
+          const sourceNode = typeof d.source === 'string' ? { name: d.source } : d.source;
+          const targetNode = typeof d.target === 'string' ? { name: d.target } : d.target;
+          if (sourceNode.name === selectedActor || targetNode.name === selectedActor) {
+            return '#22c55e';
+          }
         }
-      }
-      return '#4b5563';
-    })
-    .attr('stroke-opacity', (d: any) => {
-      if (selectedActor) {
-        const sourceNode = typeof d.source === 'string' ? { name: d.source } : d.source;
-        const targetNode = typeof d.target === 'string' ? { name: d.target } : d.target;
-        if (sourceNode.name === selectedActor || targetNode.name === selectedActor) {
-          return 1;
+        return '#4b5563';
+      })
+      .attr('stroke-opacity', (d: any) => {
+        if (selectedActor) {
+          const sourceNode = typeof d.source === 'string' ? { name: d.source } : d.source;
+          const targetNode = typeof d.target === 'string' ? { name: d.target } : d.target;
+          if (sourceNode.name === selectedActor || targetNode.name === selectedActor) {
+            return 1;
+          }
         }
-      }
-      return 0.6;
-    });
-}, [selectedActor]);
-
-
+        return 0.6;
+      });
+  }, [selectedActor]);
 
   return (
     <div className="relative w-full h-full">
-      <svg
-        ref={svgRef}
-        className="w-full h-full bg-gray-900"
-      />
+      <svg ref={svgRef} className="w-full h-full bg-gray-900" />
       <div className="absolute bottom-0 left-0 right-0 bg-gray-800 px-4 py-2 text-xs text-gray-400 text-center border-t border-gray-700">
         <span>Click nodes to explore relationships</span>
         <span className="mx-3">•</span>

@@ -8,10 +8,8 @@ import MobileBottomNav from './components/MobileBottomNav';
 import { WelcomeModal } from './components/WelcomeModal';
 import { NetworkBuilder } from './services/networkBuilder';
 import { 
-  fetchStats, 
   fetchRelationships, 
   fetchActorRelationships, 
-  fetchTagClusters, 
   fetchActorCounts 
 } from './api';
 import type { 
@@ -25,12 +23,8 @@ import type {
 } from './types';
 
 function App() {
-  const isMobile = window.innerWidth < 1024;
-
-  // Build mode state
-  const [buildMode, setBuildMode] = useState<'topDown' | 'bottomUp'>('topDown'); // ✅ UPDATED: Changed naming
+  const [buildMode, setBuildMode] = useState<'topDown' | 'bottomUp'>('topDown');
   
-  // Bottom-up builder state
   const [fullGraph, setFullGraph] = useState<{ nodes: GraphNode[], links: GraphLink[] }>({ 
     nodes: [], 
     links: [] 
@@ -45,20 +39,18 @@ function App() {
 
   const [displayGraphInfo, setDisplayGraphInfo] = useState<{
     nodeCount: number;
-    linkCount: number; // ✅ ADDED
+    linkCount: number;
     truncated: boolean;
     matchedCount: number;
   } | null>(null);
 
-  // ✅ ADDED: Track top-down graph stats
   const [topDownGraphInfo, setTopDownGraphInfo] = useState<{
     nodeCount: number;
     linkCount: number;
   } | null>(null);
 
-  // Existing state
   const [stats, setStats] = useState<Stats | null>(null);
-  const [tagClusters, setTagClusters] = useState<TagCluster[]>([]);
+  const [tagClusters] = useState<TagCluster[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [bottomUpSearchKeywords, setBottomUpSearchKeywords] = useState('');
   const [totalBeforeLimit, setTotalBeforeLimit] = useState<number>(0);
@@ -66,14 +58,14 @@ function App() {
   const [selectedActor, setSelectedActor] = useState<string | null>(null);
   const [actorRelationships, setActorRelationships] = useState<Relationship[]>([]);
   const [actorTotalBeforeFilter, setActorTotalBeforeFilter] = useState<number>(0);
-  const [limit, setLimit] = useState(5000);
-  const [maxHops, setMaxHops] = useState<number | null>(1500);
+  const [limit, setLimit] = useState(4000);
+  const [maxHops, setMaxHops] = useState<number | null>(2000);
   const [minDensity, setMinDensity] = useState(50);
   const [enabledClusterIds, setEnabledClusterIds] = useState<Set<number>>(new Set());
   const [enabledCategories, setEnabledCategories] = useState<Set<string>>(new Set());
-  const [enabledNodeTypes, setEnabledNodeTypes] = useState<Set<string>>(new Set(['index', 'entity', 'concept'])); // ✅ ADDED
-  const [yearRange, setYearRange] = useState<[number, number]>([1980, 2025]);
-  const [includeUndated, setIncludeUndated] = useState(false);
+  const [enabledNodeTypes, setEnabledNodeTypes] = useState<Set<string>>(new Set(['index']));
+  const [yearRange] = useState<[number, number]>([1980, 2025]);
+  const [includeUndated] = useState(false);
   const [keywords, setKeywords] = useState('');
   const [actorTotalCounts, setActorTotalCounts] = useState<Record<string, number>>({});
   const [showWelcome, setShowWelcome] = useState(() => {
@@ -81,7 +73,6 @@ function App() {
   });
   const [isInitialized, setIsInitialized] = useState(false);
 
-  // Convert graph nodes/links to relationships for the existing renderer
   const convertGraphToRelationships = useCallback((nodes: GraphNode[], links: GraphLink[]): Relationship[] => {
     return links.map((link, idx) => {
       const sourceNode = nodes.find(n => n.id === (typeof link.source === 'string' ? link.source : link.source.id));
@@ -104,22 +95,13 @@ function App() {
     });
   }, []);
 
-  // Load full graph data for bottom-up builder on mount
   useEffect(() => {
     const loadGraphData = async () => {
       try {
-        console.log('Loading graph data for network builder...');
-        
         const apiModule = await import('./api');
         
         if (typeof apiModule.loadGraph === 'function') {
           const data = await apiModule.loadGraph();
-          
-          console.log('✅ Graph data loaded successfully:', {
-            nodes: data.nodes.length,
-            links: data.links.length,
-            sampleNode: data.nodes[0]
-          });
           
           setFullGraph(data);
           setBuilder(new NetworkBuilder(data.nodes, data.links));
@@ -130,18 +112,9 @@ function App() {
             truncated: false,
             matchedCount: data.nodes.length
           });
-        } else {
-          throw new Error('loadGraph function not found in api module');
         }
       } catch (err) {
-        console.error('❌ Failed to load graph data:', err);
-        
-        if (err instanceof Error) {
-          if (err.message.includes('404') || err.message.includes('Failed to load graph data')) {
-            console.error('📝 Make sure title26_graph.json exists in the /public folder');
-          }
-        }
-        
+        console.error('Failed to load graph data:', err);
         setFullGraph({ nodes: [], links: [] });
       }
     };
@@ -149,7 +122,6 @@ function App() {
     loadGraphData();
   }, []);
 
-  // Compute stats from loaded graph data
   useEffect(() => {
     if (fullGraph.nodes.length > 0) {
       const indexNodes = fullGraph.nodes.filter(n => n.node_type === 'index').length;
@@ -176,21 +148,17 @@ function App() {
     }
   }, [fullGraph]);
 
-  // Load data when filters change (only in top-down mode)
   useEffect(() => {
     if (isInitialized && buildMode === 'topDown') {
       loadData();
     }
-  }, [isInitialized, buildMode, limit, enabledClusterIds, enabledCategories, enabledNodeTypes, yearRange, includeUndated, keywords, maxHops]); // ✅ ADDED: enabledNodeTypes
+  }, [isInitialized, buildMode, limit, enabledClusterIds, enabledCategories, enabledNodeTypes, yearRange, includeUndated, keywords, maxHops]);
 
-  // ✅ ADDED: Re-run search when filters change in bottom-up mode
   useEffect(() => {
     if (buildMode === 'bottomUp' && bottomUpSearchKeywords) {
-      console.log('🔄 Filter changed in bottom-up mode - re-running search');
-      // Trigger a new search with the existing keywords
       const params = {
         keywords: bottomUpSearchKeywords,
-        expansionDegree: 1, // You might want to store this in state
+        expansionDegree: 1,
         maxNodes: maxHops || 1500,
         nodeTypes: Array.from(enabledNodeTypes),
         edgeTypes: Array.from(enabledCategories),
@@ -203,29 +171,36 @@ function App() {
   }, [enabledNodeTypes, enabledCategories, buildMode, bottomUpSearchKeywords, maxHops, limit]);
 
   const loadData = async () => {
-    console.log('=== loadData called (top-down mode) ===');
-    console.log('limit:', limit);
-    console.log('maxHops:', maxHops);
-    console.log('enabledCategories:', Array.from(enabledCategories));
-    console.log('enabledNodeTypes:', Array.from(enabledNodeTypes)); // ✅ ADDED
-
     try {
       setLoading(true);
       const clusterIds = Array.from(enabledClusterIds);
       const categories = Array.from(enabledCategories);
+      
       const [relationshipsResponse, actorCounts] = await Promise.all([
-        fetchRelationships(limit, clusterIds, categories, yearRange, includeUndated, keywords, maxHops),
+        fetchRelationships(limit * 2, clusterIds, categories, yearRange, includeUndated, keywords, maxHops),
         fetchActorCounts(300)
       ]);
       
-      // Apply node count limit if maxHops is set
-      let filteredRelationships = relationshipsResponse.relationships;
+      let workingRelationships = relationshipsResponse.relationships;
       
-      if (maxHops !== null && maxHops < relationshipsResponse.relationships.length) {
+      // Filter by node types
+      if (enabledNodeTypes.size > 0 && enabledNodeTypes.size < 3) {
+        workingRelationships = workingRelationships.filter(rel => {
+          const actorType = rel.actor_type;
+          const targetType = rel.target_type;
+          return (actorType && enabledNodeTypes.has(actorType)) && 
+                 (targetType && enabledNodeTypes.has(targetType));
+        });
+      }
+      
+      let filteredRelationships = workingRelationships;
+      
+      // Apply node limit
+      if (maxHops !== null) {
         const nodeSet = new Set<string>();
         const nodeDegree = new Map<string, number>();
         
-        relationshipsResponse.relationships.forEach(rel => {
+        workingRelationships.forEach(rel => {
           const actorId = rel.actor_id ?? rel.actor;
           const targetId = rel.target_id ?? rel.target;
           
@@ -244,40 +219,54 @@ function App() {
           
           const allowedNodes = new Set(sortedNodes);
           
-          filteredRelationships = relationshipsResponse.relationships.filter(rel => {
+          filteredRelationships = workingRelationships.filter(rel => {
             const actorId = rel.actor_id ?? rel.actor;
             const targetId = rel.target_id ?? rel.target;
             return allowedNodes.has(actorId) && allowedNodes.has(targetId);
           });
         }
       }
-
-      // ✅ ADDED: Filter by node types
-      if (enabledNodeTypes.size > 0 && enabledNodeTypes.size < 3) {
-        filteredRelationships = filteredRelationships.filter(rel => {
-          const actorType = rel.actor_type;
-          const targetType = rel.target_type;
-          return (actorType && enabledNodeTypes.has(actorType)) || 
-                 (targetType && enabledNodeTypes.has(targetType));
+      
+      // Apply relationship limit
+      if (filteredRelationships.length > limit) {
+        const nodeDegree = new Map<string, number>();
+        filteredRelationships.forEach(rel => {
+          const actorId = rel.actor_id ?? rel.actor;
+          const targetId = rel.target_id ?? rel.target;
+          nodeDegree.set(actorId, (nodeDegree.get(actorId) || 0) + 1);
+          nodeDegree.set(targetId, (nodeDegree.get(targetId) || 0) + 1);
         });
+        
+        filteredRelationships = filteredRelationships
+          .sort((a, b) => {
+            const actorIdA = a.actor_id ?? a.actor;
+            const targetIdA = a.target_id ?? a.target;
+            const actorIdB = b.actor_id ?? b.actor;
+            const targetIdB = b.target_id ?? b.target;
+            
+            const degreeA = (nodeDegree.get(actorIdA) || 0) + (nodeDegree.get(targetIdA) || 0);
+            const degreeB = (nodeDegree.get(actorIdB) || 0) + (nodeDegree.get(targetIdB) || 0);
+            
+            return degreeB - degreeA;
+          })
+          .slice(0, limit);
       }
       
       setRelationships(filteredRelationships);
-      setTotalBeforeLimit(relationshipsResponse.totalBeforeLimit);
+      setTotalBeforeLimit(workingRelationships.length);
       setActorTotalCounts(actorCounts);
 
-      // ✅ ADDED: Calculate top-down graph info
       const uniqueNodes = new Set<string>();
       filteredRelationships.forEach(rel => {
         uniqueNodes.add(rel.actor_id ?? rel.actor);
         uniqueNodes.add(rel.target_id ?? rel.target);
       });
+      
       setTopDownGraphInfo({
         nodeCount: uniqueNodes.size,
         linkCount: filteredRelationships.length
       });
 
-      // ✅ ADDED: Clear bottom-up info in top-down mode
       setDisplayGraphInfo(null);
 
     } catch (error) {
@@ -319,7 +308,6 @@ function App() {
     });
   }, []);
 
-  // ✅ ADDED: Toggle node type
   const toggleNodeType = useCallback((nodeType: string) => {
     setEnabledNodeTypes(prev => {
       const next = new Set(prev);
@@ -337,7 +325,6 @@ function App() {
     setShowWelcome(false);
   }, []);
 
-  // Fetch actor-specific relationships
   useEffect(() => {
     if (!selectedActor) {
       setActorRelationships([]);
@@ -385,145 +372,99 @@ function App() {
   }, [buildMode, selectedActor, enabledClusterIds, enabledCategories, yearRange, includeUndated, keywords, maxHops, displayGraph, convertGraphToRelationships]);
 
   const executeBottomUpSearch = useCallback((params: {
-  keywords: string;
-  expansionDegree: number;
-  maxNodes: number;
-  nodeTypes: string[];
-  edgeTypes: string[];
-  searchFields: string[];
-  searchLogic: 'AND' | 'OR';
-  nodeRankingMode: 'global' | 'subgraph';
-}) => {
-  console.log('=== Executing bottom-up search ===');
-  console.log('Params:', params);
+    keywords: string;
+    expansionDegree: number;
+    maxNodes: number;
+    nodeTypes: string[];
+    edgeTypes: string[];
+    searchFields: string[];
+    searchLogic: 'AND' | 'OR';
+    nodeRankingMode: 'global' | 'subgraph';
+  }) => {
+    if (!builder || params.searchFields.length === 0) return;
 
-  if (!builder) {
-    console.error('Builder not initialized yet');
-    return;
-  }
+    setLoading(true);
+    setRelationships([]);
+    setTopDownGraphInfo(null);
 
-  if (params.searchFields.length === 0) {
-    console.warn('No search fields selected');
-    return;
-  }
-
-  setLoading(true);
-  
-  // ✅ Clear top-down data
-  setRelationships([]);
-  setTopDownGraphInfo(null);
-
-  try {
-    const terms = params.keywords.split(',').map(t => t.trim()).filter(t => t);
-    
-    console.log('=== Building Network from Keyword Search ===');
-    console.log('Search keywords:', terms);
-    console.log('Max nodes:', params.maxNodes);
-    console.log('Max relationships (limit):', limit); // ✅ Log the limit
-    
-    const builderState: NetworkBuilderState = {
-      searchTerms: terms,
-      searchFields: params.searchFields,
-      allowedNodeTypes: params.nodeTypes as ('index' | 'entity' | 'concept')[],
-      allowedEdgeTypes: params.edgeTypes as ('definition' | 'reference' | 'hierarchy')[],
-      allowedTitles: [],
-      allowedSections: [],
-      seedNodeIds: [],
-      expansionDepth: params.expansionDegree,
-      maxNodesPerExpansion: 100,
-      maxTotalNodes: params.maxNodes
-    };
-    
-    const filtered = builder.buildNetwork(builderState, params.searchLogic, params.nodeRankingMode);
-    
-    console.log('=== Build Complete ===');
-    console.log('Result:', {
-      nodes: filtered.nodes.length,
-      links: filtered.links.length,
-      truncated: filtered.truncated,
-      matchedCount: filtered.matchedCount
-    });
-
-    if (filtered.nodes.length === 0) {
-      console.warn('No nodes matched search criteria with current filters');
-    }
-
-    // ✅ NEW: Apply relationship limit
-    let finalLinks = filtered.links;
-    let linksTruncated = false;
-    
-    if (finalLinks.length > limit) {
-      console.log(`⚠️ Truncating links from ${finalLinks.length} to ${limit}`);
+    try {
+      const terms = params.keywords.split(',').map(t => t.trim()).filter(t => t);
       
-      // Sort links by combined degree of source and target nodes to keep most important connections
-      const nodeDegrees = new Map<string, number>();
-      filtered.links.forEach(link => {
+      const builderState: NetworkBuilderState = {
+        searchTerms: terms,
+        searchFields: params.searchFields,
+        allowedNodeTypes: params.nodeTypes as ('index' | 'entity' | 'concept')[],
+        allowedEdgeTypes: params.edgeTypes as ('definition' | 'reference' | 'hierarchy')[],
+        allowedTitles: [],
+        allowedSections: [],
+        seedNodeIds: [],
+        expansionDepth: params.expansionDegree,
+        maxNodesPerExpansion: 100,
+        maxTotalNodes: params.maxNodes
+      };
+      
+      const filtered = builder.buildNetwork(builderState, params.searchLogic, params.nodeRankingMode);
+
+      let finalLinks = filtered.links;
+      let linksTruncated = false;
+      
+      if (finalLinks.length > limit) {
+        const nodeDegrees = new Map<string, number>();
+        filtered.links.forEach(link => {
+          const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
+          const targetId = typeof link.target === 'string' ? link.target : link.target.id;
+          nodeDegrees.set(sourceId, (nodeDegrees.get(sourceId) || 0) + 1);
+          nodeDegrees.set(targetId, (nodeDegrees.get(targetId) || 0) + 1);
+        });
+        
+        finalLinks = [...filtered.links]
+          .sort((a, b) => {
+            const sourceA = typeof a.source === 'string' ? a.source : a.source.id;
+            const targetA = typeof a.target === 'string' ? a.target : a.target.id;
+            const sourceB = typeof b.source === 'string' ? b.source : b.source.id;
+            const targetB = typeof b.target === 'string' ? b.target : b.target.id;
+            
+            const degreeA = (nodeDegrees.get(sourceA) || 0) + (nodeDegrees.get(targetA) || 0);
+            const degreeB = (nodeDegrees.get(sourceB) || 0) + (nodeDegrees.get(targetB) || 0);
+            
+            return degreeB - degreeA;
+          })
+          .slice(0, limit);
+        
+        linksTruncated = true;
+      }
+
+      const nodesInFinalLinks = new Set<string>();
+      finalLinks.forEach(link => {
         const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
         const targetId = typeof link.target === 'string' ? link.target : link.target.id;
-        nodeDegrees.set(sourceId, (nodeDegrees.get(sourceId) || 0) + 1);
-        nodeDegrees.set(targetId, (nodeDegrees.get(targetId) || 0) + 1);
+        nodesInFinalLinks.add(sourceId);
+        nodesInFinalLinks.add(targetId);
       });
       
-      finalLinks = [...filtered.links]
-        .sort((a, b) => {
-          const sourceA = typeof a.source === 'string' ? a.source : a.source.id;
-          const targetA = typeof a.target === 'string' ? a.target : a.target.id;
-          const sourceB = typeof b.source === 'string' ? b.source : b.source.id;
-          const targetB = typeof b.target === 'string' ? b.target : b.target.id;
-          
-          const degreeA = (nodeDegrees.get(sourceA) || 0) + (nodeDegrees.get(targetA) || 0);
-          const degreeB = (nodeDegrees.get(sourceB) || 0) + (nodeDegrees.get(targetB) || 0);
-          
-          return degreeB - degreeA;
-        })
-        .slice(0, limit);
-      
-      linksTruncated = true;
+      const finalNodes = filtered.nodes.filter(n => nodesInFinalLinks.has(n.id));
+
+      setDisplayGraph({
+        nodes: finalNodes,
+        links: finalLinks,
+        truncated: filtered.truncated || linksTruncated,
+        matchedCount: filtered.matchedCount
+      });
+
+      setDisplayGraphInfo({
+        nodeCount: finalNodes.length,
+        linkCount: finalLinks.length,
+        truncated: filtered.truncated || linksTruncated,
+        matchedCount: filtered.matchedCount
+      });
+
+    } catch (error) {
+      console.error('Error building network:', error);
+    } finally {
+      setLoading(false);
     }
+  }, [builder, limit]);
 
-    // ✅ NEW: Keep only nodes that appear in the final links
-    const nodesInFinalLinks = new Set<string>();
-    finalLinks.forEach(link => {
-      const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
-      const targetId = typeof link.target === 'string' ? link.target : link.target.id;
-      nodesInFinalLinks.add(sourceId);
-      nodesInFinalLinks.add(targetId);
-    });
-    
-    const finalNodes = filtered.nodes.filter(n => nodesInFinalLinks.has(n.id));
-
-    const actualTruncated = filtered.truncated || linksTruncated;
-    const actualNodeCount = finalNodes.length;
-
-    console.log('Final result after relationship limit:', {
-      nodes: actualNodeCount,
-      links: finalLinks.length,
-      truncated: actualTruncated
-    });
-
-    setDisplayGraph({
-      nodes: finalNodes,
-      links: finalLinks,
-      truncated: actualTruncated,
-      matchedCount: filtered.matchedCount
-    });
-
-    setDisplayGraphInfo({
-      nodeCount: actualNodeCount,
-      linkCount: finalLinks.length,
-      truncated: actualTruncated,
-      matchedCount: filtered.matchedCount
-    });
-
-  } catch (error) {
-    console.error('Error building network:', error);
-  } finally {
-    setLoading(false);
-  }
-}, [builder, limit]); // ✅ Add limit to dependencies
-
-
-  // Handle bottom-up network building
   const handleBottomUpSearch = useCallback((params: {
     keywords: string;
     expansionDegree: number;
@@ -534,17 +475,12 @@ function App() {
     searchLogic: 'AND' | 'OR';
     nodeRankingMode: 'global' | 'subgraph';
   }) => {
-    console.log('=== Keyword search triggered ===');
-    console.log('Params received:', params);
-    
     if (!builder) {
-      console.error('Builder not initialized yet');
       alert('Network builder is not ready. Please wait for the data to load.');
       return;
     }
     
     if (!params.keywords.trim()) {
-      console.warn('No search keywords provided');
       alert('Please enter some keywords to search for (e.g., "tax")');
       return;
     }
@@ -557,12 +493,11 @@ function App() {
     setBottomUpSearchKeywords(params.keywords);
     setBuildMode('bottomUp');
     executeBottomUpSearch({
-  ...params,
-  maxNodes: maxHops || 1500 // Use the Graph Settings slider
-});
-}, [builder, executeBottomUpSearch, maxHops]);
+      ...params,
+      maxNodes: maxHops || 1500
+    });
+  }, [builder, executeBottomUpSearch, maxHops]);
 
-  // Start new network (switch to bottom-up mode)
   const handleStartNewNetwork = useCallback(() => {
     setBuildMode('bottomUp');
     setKeywords('');
@@ -580,7 +515,6 @@ function App() {
     setActorRelationships([]);
   }, []);
 
-  // Reset to top-down mode
   const handleResetToTopDown = useCallback(() => {
     setBuildMode('topDown');
     setBottomUpSearchKeywords('');
@@ -590,14 +524,8 @@ function App() {
     loadData();
   }, []);
 
-  console.log('=== Rendering App ===');
-  console.log('buildMode:', buildMode);
-  console.log('displayGraph:', { nodes: displayGraph.nodes.length, links: displayGraph.links.length });
-  console.log('relationships:', relationships.length);
-
   return (
     <div className="flex h-screen bg-gray-900 text-white">
-      {/* Desktop Sidebar */}
       <div className="hidden lg:block">
         <Sidebar
           stats={stats}
@@ -614,24 +542,23 @@ function App() {
           onToggleCluster={toggleCluster}
           enabledCategories={enabledCategories}
           onToggleCategory={toggleCategory}
-          enabledNodeTypes={enabledNodeTypes} // ✅ ADDED
-          onToggleNodeType={toggleNodeType} // ✅ ADDED
+          enabledNodeTypes={enabledNodeTypes}
+          onToggleNodeType={toggleNodeType}
           yearRange={yearRange}
-          onYearRangeChange={setYearRange}
+          onYearRangeChange={() => {}}
           includeUndated={includeUndated}
-          onIncludeUndatedChange={setIncludeUndated}
+          onIncludeUndatedChange={() => {}}
           keywords={keywords}
           onKeywordsChange={setKeywords}
           buildMode={buildMode}
           onStartNewNetwork={handleStartNewNetwork}
           onResetToTopDown={handleResetToTopDown}
           onBottomUpSearch={handleBottomUpSearch}
-          displayGraphInfo={displayGraphInfo} // ✅ UPDATED: Always pass (not conditional)
-          topDownGraphInfo={topDownGraphInfo} // ✅ ADDED
+          displayGraphInfo={displayGraphInfo}
+          topDownGraphInfo={topDownGraphInfo}
         />
       </div>
 
-      {/* Main Graph Area */}
       <div className="flex-1 relative pb-16 lg:pb-0">
         {buildMode === 'bottomUp' && displayGraph.truncated && (
           <div className="absolute top-4 left-4 z-10 bg-yellow-100 border border-yellow-400 text-yellow-900 px-4 py-2 rounded shadow-lg">
@@ -640,13 +567,13 @@ function App() {
         )}
 
         {loading ? (
-  <div className="flex items-center justify-center h-full bg-gray-900">
-    <div className="text-center">
-      <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500 mx-auto mb-4"></div>
-      <p className="text-gray-400">Loading network data...</p>
-    </div>
-  </div>
-) : (
+          <div className="flex items-center justify-center h-full bg-gray-900">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500 mx-auto mb-4"></div>
+              <p className="text-gray-400">Loading network data...</p>
+            </div>
+          </div>
+        ) : (
           <NetworkGraph
             graphData={buildMode === 'bottomUp' ? displayGraph : undefined}
             relationships={buildMode === 'topDown' ? relationships : undefined}
@@ -654,13 +581,12 @@ function App() {
             onActorClick={handleActorClick}
             minDensity={minDensity}
             actorTotalCounts={actorTotalCounts}
-            enabledCategories={enabledCategories} // ✅ ADDED: Pass filters to graph
-            enabledNodeTypes={enabledNodeTypes} // ✅ ADDED
+            enabledCategories={enabledCategories}
+            enabledNodeTypes={enabledNodeTypes}
           />
         )}
       </div>
 
-      {/* Desktop Right Sidebar */}
       {selectedActor && (
         <div className="hidden lg:block">
           <RightSidebar
@@ -674,7 +600,6 @@ function App() {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation */}
       <div className="lg:hidden">
         <MobileBottomNav
           stats={stats}
@@ -691,7 +616,6 @@ function App() {
         />
       </div>
 
-      {/* Welcome Modal */}
       <WelcomeModal isOpen={showWelcome} onClose={handleCloseWelcome} />
     </div>
   );

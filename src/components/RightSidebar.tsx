@@ -19,10 +19,8 @@ export default function RightSidebar({
   relationships,
   totalRelationships,
   onClose,
-  yearRange,
   keywords,
 }: RightSidebarProps) {
-  console.log('🔍 RightSidebar keywords:', keywords);
   const [expandedRelId, setExpandedRelId] = useState<number | null>(null);
   const [documentToView, setDocumentToView] = useState<string | null>(null);
   const [filterActor, setFilterActor] = useState<string | null>(null);
@@ -34,18 +32,16 @@ export default function RightSidebar({
   const [selectedActorDisplayLabel, setSelectedActorDisplayLabel] = useState<string | null>(null);
   const [selectedActorDetails, setSelectedActorDetails] = useState<GraphNode | null>(null);
 
-  // ✅ Helper function to get node type color
   const getNodeTypeColor = (type?: string): string => {
     const colors: Record<string, string> = {
-      'index': '#9B96C9',      // purple/ink
-      'section': '#9B96C9',    // purple/ink
-      'entity': '#F0A734',     // orange
-      'concept': '#F0A734',    // orange
+      'index': '#9B96C9',
+      'section': '#9B96C9',
+      'entity': '#F0A734',
+      'concept': '#F0A734',
     };
-    return colors[type || ''] || '#AFBBE8'; // steel fallback
+    return colors[type || ''] || '#AFBBE8';
   };
 
-  // ✅ Helper function to get node type from relationship
   const getNodeTypeFromRel = (nodeName: string, nodeId?: string): string | undefined => {
     if (nodeId && nodeDetails[nodeId]) {
       return nodeDetails[nodeId]?.node_type;
@@ -61,7 +57,6 @@ export default function RightSidebar({
     return undefined;
   };
 
-  // Fetch display label for a node
   const fetchDisplayLabel = async (nodeId: string) => {
     if (displayLabels[nodeId]) return;
     
@@ -71,13 +66,12 @@ export default function RightSidebar({
         setDisplayLabels(prev => ({ ...prev, [nodeId]: details.display_label }));
       }
     } catch (err) {
-      console.error('Failed to fetch display label for:', nodeId, err);
+      console.error('Failed to fetch display label:', nodeId);
     }
   };
 
   if (!selectedActor) return null;
 
-  // Fetch details for selected actor
   useEffect(() => {
     const fetchSelectedActorLabel = async () => {
       if (!selectedActor) {
@@ -106,7 +100,6 @@ export default function RightSidebar({
     fetchSelectedActorLabel();
   }, [selectedActor]);
 
-  // Search for another node to filter by
   useEffect(() => {
     const performSearch = async () => {
       if (searchQuery.trim().length < 2) {
@@ -130,7 +123,6 @@ export default function RightSidebar({
     return () => clearTimeout(timeoutId);
   }, [searchQuery]);
 
-  // Fetch display labels for all relationship nodes
   useEffect(() => {
     const fetchAllLabels = async () => {
       const nodeIds = new Set<string>();
@@ -150,16 +142,14 @@ export default function RightSidebar({
     if (relationships.length > 0) {
       fetchAllLabels();
     }
-  }, [relationships]);
+  }, [relationships, displayLabels]);
 
-  // Filter relationships by a second node if chosen
   const filteredRelationships = filterActor
     ? relationships.filter(rel =>
         rel.actor === filterActor || rel.target === filterActor
       )
     : relationships;
 
-  // Simple sort by timestamp if present
   const sortedRelationships = [...filteredRelationships].sort((a, b) => {
     if (!a.timestamp && !b.timestamp) return 0;
     if (!a.timestamp) return 1;
@@ -167,7 +157,6 @@ export default function RightSidebar({
     return a.timestamp.localeCompare(b.timestamp);
   });
 
-  // Toggle expansion and fetch neighbor node details
   const toggleExpand = async (rel: Relationship) => {
     if (expandedRelId === rel.id) {
       setExpandedRelId(null);
@@ -199,7 +188,6 @@ export default function RightSidebar({
   return (
     <>
       <div className="w-96 bg-gray-800 border-l border-gray-700 flex flex-col h-full overflow-hidden">
-        {/* Header */}
         <div className="p-4 border-b border-gray-700">
           <div className="flex justify-between items-start mb-3">
             <div className="flex-1">
@@ -207,7 +195,6 @@ export default function RightSidebar({
                 <h2 className="text-lg font-semibold text-blue-400">Node relationships</h2>
               </div>
               
-              {/* ✅ UPDATED: Selected node info in white */}
               <div className="mt-2">
                 <p className="text-sm text-white font-medium">
                   {selectedActorDisplayLabel || selectedActor}
@@ -226,7 +213,6 @@ export default function RightSidebar({
                 Showing {sortedRelationships.length} of {totalRelationships} relationships
               </p>
               
-              {/* ✅ UPDATED: View buttons and definition - full width, white text */}
               <div className="mt-3 space-y-2">
                 {selectedActorDetails && (selectedActorDetails.node_type === 'section' || selectedActorDetails.node_type === 'index') && (
                   <button
@@ -253,7 +239,6 @@ export default function RightSidebar({
             </button>
           </div>
 
-          {/* Filter by another node */}
           <div className="relative">
             {filterActor ? (
               <div className="flex items-center justify-between bg-blue-900/30 border border-blue-700/50 rounded px-2 py-1">
@@ -319,7 +304,6 @@ export default function RightSidebar({
           </div>
         </div>
 
-        {/* Relationship list */}
         <div className="flex-1 overflow-y-auto">
           {sortedRelationships.length === 0 ? (
             <p className="text-gray-500 text-sm p-4">No relationships found</p>
@@ -335,45 +319,41 @@ export default function RightSidebar({
 
               return (
                 <div key={rel.id}>
-                  {/* Relationship header */}
-<div
-  onClick={() => toggleExpand(rel)}
-  className={`p-4 cursor-pointer hover:bg-gray-700/30 transition-colors ${
-    isExpanded ? 'bg-gray-700/20' : ''
-  }`}
->
-  <div className="text-sm flex items-center justify-between">
-    <div className="flex-1">
-      {/* ✅ UPDATED: Use actor_type and target_type directly from relationship */}
-      <div className="flex items-center gap-1 flex-wrap">
-        <span 
-          className="font-medium"
-          style={{ color: getNodeTypeColor(rel.actor_type || getNodeTypeFromRel(rel.actor, rel.actor_id)) }}
-        >
-          {displayLabels[rel.actor_id || rel.actor] || rel.actor}
-        </span>
-        <span className="text-gray-400 text-xs">
-          {rel.action}
-        </span>
-        <span 
-          className="font-medium"
-          style={{ color: getNodeTypeColor(rel.target_type || getNodeTypeFromRel(rel.target, rel.target_id)) }}
-        >
-          {displayLabels[rel.target_id || rel.target] || rel.target}
-        </span>
-      </div>
-      <div className="text-xs text-gray-500 mt-1">
-        {rel.edge_type?.replace(/_/g, ' ')}
-      </div>
-    </div>
-    <span className="text-gray-500 text-xs ml-2 flex-shrink-0">
-      {isExpanded ? '▼' : '▶'}
-    </span>
-  </div>
-</div>
+                  <div
+                    onClick={() => toggleExpand(rel)}
+                    className={`p-4 cursor-pointer hover:bg-gray-700/30 transition-colors ${
+                      isExpanded ? 'bg-gray-700/20' : ''
+                    }`}
+                  >
+                    <div className="text-sm flex items-center justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span 
+                            className="font-medium"
+                            style={{ color: getNodeTypeColor(rel.actor_type || getNodeTypeFromRel(rel.actor, rel.actor_id)) }}
+                          >
+                            {displayLabels[rel.actor_id || rel.actor] || rel.actor}
+                          </span>
+                          <span className="text-gray-400 text-xs">
+                            {rel.action}
+                          </span>
+                          <span 
+                            className="font-medium"
+                            style={{ color: getNodeTypeColor(rel.target_type || getNodeTypeFromRel(rel.target, rel.target_id)) }}
+                          >
+                            {displayLabels[rel.target_id || rel.target] || rel.target}
+                          </span>
+                        </div>
+                        <div className="text-xs text-gray-500 mt-1">
+                          {rel.edge_type?.replace(/_/g, ' ')}
+                        </div>
+                      </div>
+                      <span className="text-gray-500 text-xs ml-2 flex-shrink-0">
+                        {isExpanded ? '▼' : '▶'}
+                      </span>
+                    </div>
+                  </div>
 
-
-                  {/* Expanded node metadata */}
                   {isExpanded && (
                     <div className="px-4 pb-4 bg-gray-700/10">
                       {neighborDetails === undefined && (
@@ -382,17 +362,14 @@ export default function RightSidebar({
                         </div>
                       )}
 
-                      {/* Handle 'index' and 'section' node types */}
                       {neighborDetails && (neighborDetails.node_type === 'section' || neighborDetails.node_type === 'index') && (
                         <div className="space-y-2">
                           <div className="text-xs text-gray-400 mb-1">USC Section</div>
                           
-                          {/* ✅ UPDATED: Node name in white */}
                           <div className="font-semibold text-sm text-white">
                             {neighborDetails.display_label || neighborDetails.name}
                           </div>
                           
-                          {/* ✅ UPDATED: Details in white */}
                           {(neighborDetails.properties?.full_name || neighborDetails.full_name) && (
                             <div className="text-xs text-white">
                               {neighborDetails.properties?.full_name || neighborDetails.full_name}
@@ -443,7 +420,6 @@ export default function RightSidebar({
                             )}
                           </div>
                           
-                          {/* ✅ UPDATED: Full-width button */}
                           <button
                             onClick={() => setDocumentToView(neighborDetails.id)}
                             className="text-xs px-3 py-1.5 bg-blue-600 hover:bg-blue-700 rounded text-white font-medium transition-colors w-full"
@@ -453,12 +429,10 @@ export default function RightSidebar({
                         </div>
                       )}
 
-                      {/* Handle entity nodes */}
                       {neighborDetails && neighborDetails.node_type === 'entity' && (
                         <div className="space-y-2">
                           <div className="text-xs text-gray-400 mb-1">Entity details</div>
                           
-                          {/* ✅ UPDATED: Node name in white */}
                           <div className="font-semibold text-sm text-white">
                             {neighborDetails.name}
                           </div>
@@ -487,12 +461,10 @@ export default function RightSidebar({
                         </div>
                       )}
 
-                      {/* Handle concept nodes */}
                       {neighborDetails && neighborDetails.node_type === 'concept' && (
                         <div className="space-y-2">
                           <div className="text-xs text-gray-400 mb-1">Concept details</div>
                           
-                          {/* ✅ UPDATED: Node name in white */}
                           <div className="font-semibold text-sm text-white">
                             {neighborDetails.name}
                           </div>
@@ -506,7 +478,6 @@ export default function RightSidebar({
                         </div>
                       )}
 
-                      {/* Fallback for other node types */}
                       {neighborDetails &&
                         neighborDetails.node_type !== 'section' &&
                         neighborDetails.node_type !== 'index' &&

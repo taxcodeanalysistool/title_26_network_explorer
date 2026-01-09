@@ -1,7 +1,7 @@
 // src/components/Sidebar.tsx
 
 import { useState, useEffect, useRef } from 'react';
-import { searchActors, fetchNodeDetails} from '../api';
+import { searchActors, fetchNodeDetails } from '../api';
 import type { Stats, Actor, TagCluster } from '../types';
 
 interface SidebarProps {
@@ -19,15 +19,15 @@ interface SidebarProps {
   onToggleCluster: (clusterId: number) => void;
   enabledCategories: Set<string>;
   onToggleCategory: (category: string) => void;
-  enabledNodeTypes: Set<string>; // ✅ ADDED: For unified node filtering
-  onToggleNodeType: (nodeType: string) => void; // ✅ ADDED
+  enabledNodeTypes: Set<string>;
+  onToggleNodeType: (nodeType: string) => void;
   yearRange: [number, number];
   onYearRangeChange: (range: [number, number]) => void;
   includeUndated: boolean;
   onIncludeUndatedChange: (include: boolean) => void;
   keywords: string;
   onKeywordsChange: (keywords: string) => void;
-  buildMode: 'topDown' | 'bottomUp'; // ✅ UPDATED: Made required and changed naming
+  buildMode: 'topDown' | 'bottomUp';
   onStartNewNetwork?: () => void;
   onResetToTopDown?: () => void;
   onBottomUpSearch?: (params: {
@@ -42,17 +42,16 @@ interface SidebarProps {
   }) => void;
   displayGraphInfo?: {
     nodeCount: number;
-    linkCount: number; // ✅ ADDED
+    linkCount: number;
     truncated: boolean;
     matchedCount: number;
   };
-  topDownGraphInfo?: { // ✅ ADDED: For showing top-down stats
+  topDownGraphInfo?: {
     nodeCount: number;
     linkCount: number;
   } | null;
 }
 
-// Helper component to fetch and display selected node with display_label
 function SelectedNodeBox({ 
   selectedActor, 
   onActorSelect 
@@ -66,23 +65,18 @@ function SelectedNodeBox({
   useEffect(() => {
     const fetchLabel = async () => {
       setIsLoading(true);
-      console.log('🔍 SelectedNodeBox - Fetching details for:', selectedActor);
       try {
         const details = await fetchNodeDetails(selectedActor);
-        console.log('📦 SelectedNodeBox - Received details:', details);
         
         if (details?.node_type === 'index' && details.display_label) {
-          console.log('✅ Setting display_label for index:', details.display_label);
           setDisplayLabel(details.display_label);
         } else if (details?.node_type === 'section' && details.display_label) {
-          console.log('✅ Setting display_label for section:', details.display_label);
           setDisplayLabel(details.display_label);
         } else {
-          console.log('❌ No display_label found. Node type:', details?.node_type);
           setDisplayLabel(null);
         }
       } catch (err) {
-        console.error('❌ Failed to fetch node details for selected actor:', err);
+        console.error('Failed to fetch node details:', err);
         setDisplayLabel(null);
       } finally {
         setIsLoading(false);
@@ -120,24 +114,11 @@ export default function Sidebar({
   onLimitChange,
   maxHops,
   onMaxHopsChange,
-  minDensity,
-  onMinDensityChange,
-  tagClusters,
-  enabledClusterIds,
-  onToggleCluster,
   enabledCategories,
   onToggleCategory,
   enabledNodeTypes,
   onToggleNodeType,
-  yearRange,
-  onYearRangeChange,
-  includeUndated,
-  onIncludeUndatedChange,
-  keywords,
-  onKeywordsChange,
   buildMode,
-  onStartNewNetwork,
-  onResetToTopDown,
   onBottomUpSearch,
   displayGraphInfo,
   topDownGraphInfo
@@ -150,16 +131,13 @@ export default function Sidebar({
   const [graphSettingsExpanded, setGraphSettingsExpanded] = useState(true);
   const [filtersExpanded, setFiltersExpanded] = useState(true);
   const [localLimit, setLocalLimit] = useState(limit);
-  const [localKeywords, setLocalKeywords] = useState(keywords);
+  const [localKeywords, setLocalKeywords] = useState('');
   const limitDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const [nodeRankingMode, setNodeRankingMode] = useState<'global' | 'subgraph'>('global');
 
   const [expansionDegree, setExpansionDegree] = useState(1);
-
-  const [searchFields, setSearchFields] = useState<Set<string>>(
+  const [searchFields] = useState<Set<string>>(
     new Set(['text', 'display_label', 'entity', 'concept', 'definition'])
   );
-
   const [searchLogic, setSearchLogic] = useState<'AND' | 'OR'>('OR');
 
   useEffect(() => {
@@ -189,10 +167,6 @@ export default function Sidebar({
     setLocalLimit(limit);
   }, [limit]);
 
-  useEffect(() => {
-    setLocalKeywords(keywords);
-  }, [keywords]);
-
   const handleLimitChange = (newLimit: number) => {
     setLocalLimit(newLimit);
 
@@ -216,38 +190,18 @@ export default function Sidebar({
   const handleKeywordSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     
-    if (onBottomUpSearch) {
+    if (onBottomUpSearch && localKeywords.trim()) {
       onBottomUpSearch({
         keywords: localKeywords,
         expansionDegree: expansionDegree,
-        maxNodes: maxHops || 1500,
+        maxNodes: maxHops || 2000,
         nodeTypes: Array.from(enabledNodeTypes),
         edgeTypes: Array.from(enabledCategories),
         searchFields: Array.from(searchFields),
         searchLogic: searchLogic,
-        nodeRankingMode  
+        nodeRankingMode: 'global'
       });
     }
-  };
-
-  const toggleSearchField = (field: string) => {
-    setSearchFields(prev => {
-      const next = new Set(prev);
-      if (next.has(field)) {
-        next.delete(field);
-      } else {
-        next.add(field);
-      }
-      return next;
-    });
-  };
-
-  const selectAllSearchFields = () => {
-    setSearchFields(new Set(['text', 'display_label', 'entity', 'concept', 'definition']));
-  };
-
-  const deselectAllSearchFields = () => {
-    setSearchFields(new Set());
   };
 
   return (
@@ -313,7 +267,7 @@ export default function Sidebar({
       {stats && (
         <div className="p-4 border-b border-gray-700 flex-shrink-0">
           <div className="space-y-2 text-sm">
-            {/* Display graph info for both modes */}
+            {/* Display graph info */}
             {((buildMode === 'topDown' && topDownGraphInfo && topDownGraphInfo.nodeCount > 0) ||
               (buildMode === 'bottomUp' && displayGraphInfo && displayGraphInfo.nodeCount > 0)) && (
               <div className="mb-3 p-2 bg-gray-900/50 rounded text-xs space-y-1 border border-gray-700">
@@ -374,7 +328,7 @@ export default function Sidebar({
 
       {/* Controls */}
       <div className="flex-1 overflow-y-auto">
-        {/* Graph Settings - ALWAYS SHOW */}
+        {/* Graph Settings */}
         <div className="p-4 border-b border-gray-700">
           <button
             onClick={() => setGraphSettingsExpanded(!graphSettingsExpanded)}
@@ -385,33 +339,36 @@ export default function Sidebar({
           </button>
           {graphSettingsExpanded && (
             <>
-              {/* Maximum relationships */}
               <div className="mb-4">
                 <label className="block text-sm text-gray-400 mb-2">
                   Maximum relationships: {localLimit.toLocaleString()}
                 </label>
                 <input
                   type="range"
-                  min="500"
-                  max="10000"
+                  min="100"
+                  max="8000"
                   step="100"
                   value={localLimit}
                   onChange={(e) => handleLimitChange(parseInt(e.target.value))}
                   className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-blue-500"
                 />
+                <div className="flex justify-between text-xs text-gray-500 mt-1">
+                  <span>100</span>
+                  <span>4000</span>
+                  <span>8000</span>
+                </div>
               </div>
 
-              {/* Maximum nodes */}
               <div className="mb-4">
                 <label className="block text-sm text-gray-400 mb-2">
-                  Maximum nodes: {maxHops === null ? '3000' : maxHops}
+                  Maximum nodes: {maxHops === null ? '4000' : maxHops}
                 </label>
                 <input
                   type="range"
                   min="100"
-                  max="3000"
+                  max="4000"
                   step="100"
-                  value={maxHops === null ? 3000 : maxHops}
+                  value={maxHops === null ? 2000 : maxHops}
                   onChange={(e) => {
                     const value = parseInt(e.target.value);
                     onMaxHopsChange(value);
@@ -420,8 +377,8 @@ export default function Sidebar({
                 />
                 <div className="flex justify-between text-xs text-gray-500 mt-1">
                   <span>100</span>
-                  <span>1500</span>
-                  <span>3000</span>
+                  <span>2000</span>
+                  <span>4000</span>
                 </div>
               </div>
             </>
@@ -439,7 +396,6 @@ export default function Sidebar({
           </button>
           {filtersExpanded && (
             <>
-              {/* Degrees of Connection */}
               <div className="mb-4">
                 <label className="block text-sm text-gray-400 mb-2">
                   Degrees of connection: {expansionDegree}
@@ -466,7 +422,6 @@ export default function Sidebar({
                 </p>
               </div>
 
-              {/* Search logic (AND/OR) */}
               <div className="mb-4">
                 <label className="block text-sm text-gray-400 mb-2">
                   Match logic:
@@ -502,7 +457,6 @@ export default function Sidebar({
                 </p>
               </div>
 
-              {/* Keyword search */}
               <form onSubmit={handleKeywordSubmit} className="mb-0">
                 <label className="block text-sm text-gray-400 mb-2">
                   Keyword search:
@@ -532,7 +486,7 @@ export default function Sidebar({
           )}
         </div>
 
-        {/* Node filters - ALWAYS SHOW */}
+        {/* Node filters */}
         {stats && (
           <div className="p-4 border-b border-gray-700">
             <button
@@ -601,7 +555,7 @@ export default function Sidebar({
           </div>
         )}
 
-        {/* Relationship filters - ALWAYS SHOW */}
+        {/* Relationship filters */}
         {stats && (
           <div className="p-4">
             <button
